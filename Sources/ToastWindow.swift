@@ -193,8 +193,26 @@ open class ToastWindow: UIWindow {
 
   @objc private func keyboardDidHide() {
     guard let subviews = self.originalSubviews.allObjects as? [UIView] else { return }
+    guard #available(iOS 13.0, *), self.windowScene == nil else {
+      for subview in subviews {
+        super.addSubview(subview)
+      }
+      return
+    }
+    // A window without a scene is never displayed in a scene-based app, so a toast moved back here would
+    // disappear. The notification also arrives when no keyboard was shown (e.g. after a web authentication
+    // sheet is dismissed). Leave toasts that are attached to a regular displayed window alone, and move only
+    // the ones left in this window or in a keyboard window to the app delegate's window.
+    let delegateWindow = UIApplication.shared.delegate?.window ?? nil
+    let fallbackWindow = UIApplication.shared.windows.last(where: { $0.isOpaque && $0 !== self })
+    guard let appWindow = (delegateWindow !== self ? delegateWindow : nil) ?? fallbackWindow else { return }
     for subview in subviews {
-      super.addSubview(subview)
+      guard let host = subview.superview, host !== appWindow else { continue }
+      if let window = host as? UIWindow, window !== self, window.isOpaque, !window.isHidden, window.windowScene != nil {
+        continue
+      }
+      appWindow.addSubview(subview)
+      subview.setNeedsLayout()
     }
   }
   
